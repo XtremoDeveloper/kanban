@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanban Pro - Productividad Visual</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        :root {
+            --bg-color: #f8fafc;
+            --column-bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --accent-color: #6366f1;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: #1e293b;
+            overflow-x: hidden;
+        }
+
+        .kanban-column {
+            min-height: 70vh;
+            transition: background-color 0.3s ease;
+        }
+
+        .kanban-column.drag-over {
+            background-color: #e2e8f0;
+            border-radius: 12px;
+        }
+
+        .kanban-card {
+            cursor: grab;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid transparent;
+        }
+
+        .kanban-card:active {
+            cursor: grabbing;
+            transform: scale(0.98);
+        }
+
+        .kanban-card.dragging {
+            opacity: 0.5;
+            transform: scale(1.05) rotate(2deg);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        .glass-header {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .empty-state {
+            display: none;
+        }
+        .empty-state:only-child {
+            display: block;
+        }
+    </style>
+</head>
+<body class="p-0 m-0">
+
+    <!-- Header -->
+    <header class="glass-header py-6 px-8 flex justify-between items-center mb-8">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                <i class="fas fa-columns text-indigo-500"></i> KanbanFlow
+            </h1>
+            <p class="text-sm text-slate-500">Gestiona tus proyectos con elegancia</p>
+        </div>
+        <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-medium transition-all shadow-lg shadow-indigo-200 flex items-center gap-2">
+            <i class="fas fa-plus text-xs"></i> Nueva Tarea
+        </button>
+    </header>
+
+    <main class="px-8 pb-12">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            
+            <!-- Columna: Pendientes -->
+            <div class="flex flex-col gap-4">
+                <div class="flex items-center justify-between px-2">
+                    <h2 class="font-semibold text-slate-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-slate-400"></span> PENDIENTES
+                        <span class="count-badge text-xs bg-slate-200 px-2 py-0.5 rounded-full" id="todo-count">0</span>
+                    </h2>
+                </div>
+                <div id="todo" class="kanban-column flex flex-col gap-3 p-2 rounded-2xl" ondrop="drop(event)" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
+                    <!-- Cards will be injected here -->
+                </div>
+            </div>
+
+            <!-- Columna: En Progreso -->
+            <div class="flex flex-col gap-4">
+                <div class="flex items-center justify-between px-2">
+                    <h2 class="font-semibold text-slate-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-blue-500"></span> EN PROGRESO
+                        <span class="count-badge text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full" id="progress-count">0</span>
+                    </h2>
+                </div>
+                <div id="progress" class="kanban-column flex flex-col gap-3 p-2 rounded-2xl" ondrop="drop(event)" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
+                    <!-- Cards will be injected here -->
+                </div>
+            </div>
+
+            <!-- Columna: Terminado -->
+            <div class="flex flex-col gap-4">
+                <div class="flex items-center justify-between px-2">
+                    <h2 class="font-semibold text-slate-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> TERMINADO
+                        <span class="count-badge text-xs bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full" id="done-count">0</span>
+                    </h2>
+                </div>
+                <div id="done" class="kanban-column flex flex-col gap-3 p-2 rounded-2xl" ondrop="drop(event)" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
+                    <!-- Cards will be injected here -->
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Modal para Nueva Tarea -->
+    <div id="taskModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden items-center justify-center z-[200]">
+        <div class="bg-white rounded-2xl w-full max-w-md p-8 shadow-2xl scale-95 transition-all">
+            <h3 class="text-xl font-bold mb-6 text-slate-800">Crear Nueva Tarea</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Título</label>
+                    <input type="text" id="taskTitle" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all" placeholder="¿Qué hay que hacer?">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Descripción</label>
+                    <textarea id="taskDesc" rows="3" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all" placeholder="Añade más detalles..."></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-1">Prioridad</label>
+                    <select id="taskPriority" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all bg-white">
+                        <option value="low">Baja</option>
+                        <option value="medium">Media</option>
+                        <option value="high">Alta</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex gap-3 mt-8">
+                <button onclick="closeModal()" class="flex-1 px-4 py-3 rounded-xl text-slate-600 font-medium hover:bg-slate-100 transition-all">Cancelar</button>
+                <button onclick="addTask()" class="flex-1 px-4 py-3 rounded-xl bg-indigo-600 text-white font-medium hover:bg-indigo-700 transition-all">Guardar Tarea</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification system -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full opacity-0 pointer-events-none transition-all transform translate-y-4 shadow-xl text-sm font-medium flex items-center gap-3">
+        <i class="fas fa-check-circle text-emerald-400"></i>
+        <span id="toastMsg">Tarea guardada con éxito</span>
+    </div>
+
+    <script>
+        let tasks = JSON.parse(localStorage.getItem('kanban-tasks')) || [
+            { id: '1', title: 'Diseñar Interfaz', desc: 'Crear el mockup inicial en Figma', status: 'todo', priority: 'high' },
+            { id: '2', title: 'Implementar Arrastrar', desc: 'Usar la API nativa de HTML5', status: 'progress', priority: 'medium' },
+            { id: '3', title: 'Configurar Proyecto', desc: 'Inicializar tailwind y estructura', status: 'done', priority: 'low' }
+        ];
+
+        function init() {
+            renderTasks();
+            updateCounts();
+        }
+
+        function renderTasks() {
+            const columns = {
+                todo: document.getElementById('todo'),
+                progress: document.getElementById('progress'),
+                done: document.getElementById('done')
+            };
+
+            // Clear columns
+            Object.values(columns).forEach(col => col.innerHTML = '');
+
+            tasks.forEach(task => {
+                const card = document.createElement('div');
+                card.id = `task-${task.id}`;
+                card.draggable = true;
+                card.className = `kanban-card p-5 bg-white rounded-xl shadow-sm border border-slate-100 group relative`;
+                card.setAttribute('ondragstart', 'dragStart(event)');
+                card.setAttribute('ondragend', 'dragEnd(event)');
+
+                const priorityColors = {
+                    low: 'bg-emerald-100 text-emerald-700',
+                    medium: 'bg-amber-100 text-amber-700',
+                    high: 'bg-rose-100 text-rose-700'
+                };
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded ${priorityColors[task.priority]}">${task.priority}</span>
+                        <button onclick="deleteTask('${task.id}')" class="text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-all">
+                            <i class="fas fa-trash-alt text-xs"></i>
+                        </button>
+                    </div>
+                    <h3 class="font-semibold text-slate-800 text-sm mb-1">${task.title}</h3>
+                    <p class="text-xs text-slate-500 leading-relaxed">${task.desc}</p>
+                    <div class="mt-4 pt-3 border-t border-slate-50 flex justify-between items-center text-[10px] text-slate-400 font-medium">
+                        <span>#${task.id.substring(0,4)}</span>
+                        <span class="flex -space-x-1">
+                             <div class="w-5 h-5 rounded-full bg-slate-200 border border-white flex items-center justify-center">
+                                <i class="fas fa-user text-[8px]"></i>
+                             </div>
+                        </span>
+                    </div>
+                `;
+
+                columns[task.status].appendChild(card);
+            });
+        }
+
+        // Drag & Drop Logic
+        function dragStart(e) {
+            e.dataTransfer.setData('text/plain', e.target.id);
+            e.target.classList.add('dragging');
+        }
+
+        function dragEnd(e) {
+            e.target.classList.remove('dragging');
+            document.querySelectorAll('.kanban-column').forEach(col => col.classList.remove('drag-over'));
+        }
+
+        function allowDrop(e) {
+            e.preventDefault();
+        }
+
+        function dragEnter(e) {
+            if (e.target.classList.contains('kanban-column')) {
+                e.target.classList.add('drag-over');
+            }
+        }
+
+        function dragLeave(e) {
+            if (e.target.classList.contains('kanban-column')) {
+                e.target.classList.remove('drag-over');
+            }
+        }
+
+        function drop(e) {
+            e.preventDefault();
+            const id = e.dataTransfer.getData('text/plain');
+            const taskId = id.replace('task-', '');
+            const column = e.target.closest('.kanban-column');
+            
+            if (column) {
+                const newStatus = column.id;
+                const taskIndex = tasks.findIndex(t => t.id === taskId);
+                
+                if (taskIndex !== -1 && tasks[taskIndex].status !== newStatus) {
+                    tasks[taskIndex].status = newStatus;
+                    saveTasks();
+                    renderTasks();
+                    updateCounts();
+                    showToast(`Tarea movida a ${newStatus.toUpperCase()}`);
+                }
+            }
+        }
+
+        // Task CRUD
+        function addTask() {
+            const title = document.getElementById('taskTitle').value;
+            const desc = document.getElementById('taskDesc').value;
+            const priority = document.getElementById('taskPriority').value;
+
+            if (!title) return showToast('El título es obligatorio', 'error');
+
+            const newTask = {
+                id: Date.now().toString(),
+                title,
+                desc,
+                priority,
+                status: 'todo'
+            };
+
+            tasks.push(newTask);
+            saveTasks();
+            renderTasks();
+            updateCounts();
+            closeModal();
+            showToast('Nueva tarea añadida');
+        }
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveTasks();
+            renderTasks();
+            updateCounts();
+            showToast('Tarea eliminada correctamente');
+        }
+
+        function saveTasks() {
+            localStorage.setItem('kanban-tasks', JSON.stringify(tasks));
+        }
+
+        function updateCounts() {
+            document.getElementById('todo-count').innerText = tasks.filter(t => t.status === 'todo').length;
+            document.getElementById('progress-count').innerText = tasks.filter(t => t.status === 'progress').length;
+            document.getElementById('done-count').innerText = tasks.filter(t => t.status === 'done').length;
+        }
+
+        // Modal & UI Utils
+        function openModal() {
+            document.getElementById('taskModal').classList.remove('hidden');
+            document.getElementById('taskModal').classList.add('flex');
+            setTimeout(() => {
+                document.getElementById('taskModal').querySelector('.scale-95').classList.remove('scale-95');
+                document.getElementById('taskModal').querySelector('.scale-95')?.classList.add('scale-100');
+            }, 10);
+            document.getElementById('taskTitle').focus();
+        }
+
+        function closeModal() {
+            document.getElementById('taskModal').classList.add('hidden');
+            document.getElementById('taskModal').classList.remove('flex');
+            document.getElementById('taskTitle').value = '';
+            document.getElementById('taskDesc').value = '';
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.innerText = msg;
+            
+            toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 3000);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
